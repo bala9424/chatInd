@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # Ephemeral Realtime Cache & Sessions Database
+  redis:
+    image: redis:alpine
+    container_name: chatind-redis
+    ports:
+      - "6379:6379"
+    restart: always
+
+  # Node JS Socket Gateway
+  backend:
+    build: ./backend
+    container_name: chatind-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+    restart: always
+
+  # Production-Grade Nginx Web Server serving React App
+  frontend:
+    build: ./frontend
+    container_name: chatind-frontend
+    ports:
+      - "80:80"
+    environment:
+      - VITE_BACKEND_URL=http://localhost:5000
+    depends_on:
+      - backend
+    restart: always
