@@ -108,6 +108,13 @@ export default function Login() {
               🚫 24/7 AI-Mod and IP bans active. Stay safe, be kind!
             </p>
           </div>
+
+          {/* SEO Info Footer */}
+          <div className="mt-6 text-center text-[10px] text-slate-500 leading-relaxed border-t border-slate-850 pt-4 font-normal">
+            Looking for free chat alternatives like <strong>Omegle</strong>, <strong>Chatib</strong>, <strong>OmeTV</strong>, <strong>CooMeet</strong>, or <strong>Chathub</strong>? 
+            <strong> ChatInd</strong> connects you instantly with verified online strangers matching your country and state location profiles. 
+            Enjoy a 100% <strong>ads-free</strong>, <strong>smooth</strong>, and <strong>simple anonymous chat</strong> with zero logging and complete privacy protection.
+          </div>
         </div>
 
         {/* RIGHT COLUMN: The Login Form */}
@@ -280,13 +287,6 @@ export default function Login() {
             Start Chatting Now
           </button>
         </form>
-
-        {/* SEO Info Footer */}
-        <div className="mt-8 text-center text-[10px] text-slate-500 max-w-sm mx-auto leading-relaxed border-t border-slate-800/40 pt-4 font-normal">
-          Looking for free chat alternatives like <strong>Omegle</strong>, <strong>Chatib</strong>, <strong>OmeTV</strong>, <strong>CooMeet</strong>, or <strong>Chathub</strong>? 
-          <strong> ChatInd</strong> connects you instantly with verified online strangers matching your country and state location profiles. 
-          Zero logging, no registration required, and complete anonymous security.
-        </div>
       </div>
     </div>
   </div>

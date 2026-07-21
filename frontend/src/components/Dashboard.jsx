@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { 
-  Users, Mail, Clock, LogOut, Send, Smile, UserCheck, 
+import {
+  Users, Mail, Clock, LogOut, Send, Smile, UserCheck,
   MapPin, Heart, Shield, RefreshCw, X, SlidersHorizontal, Edit2, ArrowLeft, User
 } from 'lucide-react';
 
 import { COUNTRIES } from '../utils/countries';
 const FILTER_COUNTRIES = ['All', ...COUNTRIES];
+const MAX_MSG_LENGTH = 600;
 
 export default function Dashboard() {
   const {
@@ -25,7 +26,7 @@ export default function Dashboard() {
 
   const [activeTab, setActiveTab] = useState('online'); // online, inbox, history
   const [inputText, setInputText] = useState('');
-  
+
   // Filtering States
   const [genderFilter, setGenderFilter] = useState('All');
   const [countryFilter, setCountryFilter] = useState(user?.country || 'All');
@@ -35,13 +36,14 @@ export default function Dashboard() {
   const [ageMax, setAgeMax] = useState('99');
   const [filteredUsers, setFilteredUsers] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
 
   // Profile Form States
   const [showProfileDrawer, setShowProfileDrawer] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [spamWarning, setSpamWarning] = useState('');
   const [profileType, setProfileType] = useState('self'); // self, partner
-  
+
   const [editCountry, setEditCountry] = useState('');
   const [drawerCountrySearch, setDrawerCountrySearch] = useState('');
   const [showDrawerCountryDropdown, setShowDrawerCountryDropdown] = useState(false);
@@ -49,6 +51,12 @@ export default function Dashboard() {
   const [visibleCount, setVisibleCount] = useState(20);
 
   const chatEndRef = useRef(null);
+  const prevFiltersRef = useRef({
+    gender: genderFilter,
+    country: countryFilter,
+    ageMin: ageMin,
+    ageMax: ageMax
+  });
 
   // Auto-scroll chats to bottom
   const getRoomId = () => {
@@ -80,7 +88,7 @@ export default function Dashboard() {
     if (element.scrollTop === 0 && activeMessages.length > visibleCount) {
       const prevScrollHeight = element.scrollHeight;
       setVisibleCount(prev => Math.min(prev + 20, activeMessages.length));
-      
+
       // Keep scroll position relative post UI updates
       setTimeout(() => {
         element.scrollTop = element.scrollHeight - prevScrollHeight;
@@ -91,6 +99,27 @@ export default function Dashboard() {
   // Request filtered users list
   const applyFilters = () => {
     if (!socket || !user) return;
+
+    // Check if any actual filter changed (not tab switch or online users count)
+    const filtersChanged =
+      prevFiltersRef.current.gender !== genderFilter ||
+      prevFiltersRef.current.country !== countryFilter ||
+      prevFiltersRef.current.ageMin !== ageMin ||
+      prevFiltersRef.current.ageMax !== ageMax;
+
+    // Show loader only on first load (when list is empty) or when filters actually changed
+    if (filteredUsers.length === 0 || filtersChanged) {
+      setIsLoadingUsers(true);
+    }
+
+    // Update ref
+    prevFiltersRef.current = {
+      gender: genderFilter,
+      country: countryFilter,
+      ageMin: ageMin,
+      ageMax: ageMax
+    };
+
     socket.emit('fetch_filtered_users', {
       gender: genderFilter,
       country: countryFilter,
@@ -103,13 +132,14 @@ export default function Dashboard() {
     if (activeTab === 'online') {
       applyFilters();
     }
-  }, [genderFilter, countryFilter, ageMin, ageMax, activeTab, onlineUsers]);
+  }, [genderFilter, countryFilter, ageMin, ageMax, activeTab, onlineUsers, socket]);
 
   useEffect(() => {
     if (!socket) return;
-    
+
     socket.on('filtered_users_list', (users) => {
       setFilteredUsers(users);
+      setIsLoadingUsers(false);
     });
 
     return () => {
@@ -152,10 +182,10 @@ export default function Dashboard() {
     if (!editCountry) return;
 
     const details = { country: editCountry, state: editState.trim() };
-    
+
     // Update frontend user properties dynamically
     Object.assign(user, details);
-    
+
     // Send updated user object to server so other users see new data
     if (socket) {
       socket.emit('login', {
@@ -173,7 +203,11 @@ export default function Dashboard() {
   // Sort matched active users prioritizing same country and region matching
   const getSortedUsers = () => {
     if (!user) return [];
-    return [...filteredUsers].sort((a, b) => {
+
+    // Filter out our self-user from list using sessionId
+    const listWithoutSelf = filteredUsers.filter(u => u.sessionId !== user.sessionId);
+
+    return [...listWithoutSelf].sort((a, b) => {
       // Exact country matching
       const aCountryMatch = a.country === user.country;
       const bCountryMatch = b.country === user.country;
@@ -196,14 +230,13 @@ export default function Dashboard() {
     const isFemale = u.gender === 'Female';
     const avatarBg = isFemale ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30';
     const textBadge = isFemale ? 'text-pink-300' : 'text-blue-300';
-    
+
     return (
-      <div 
+      <div
         key={u.sessionId}
         onClick={() => isClickable && selectChat(u)}
-        className={`flex items-center gap-3 p-3.5 my-1.5 rounded-xl border border-slate-800/40 bg-slate-900/30 hover:bg-purple-950/20 hover:border-purple-500/20 transition-all duration-200 cursor-pointer ${
-          activeChatUser?.sessionId === u.sessionId ? 'bg-purple-950/30 border-purple-500/40' : ''
-        }`}
+        className={`flex items-center gap-3 p-3.5 my-1.5 rounded-xl border border-slate-800/40 bg-slate-900/30 hover:bg-purple-950/20 hover:border-purple-500/20 transition-all duration-200 cursor-pointer ${activeChatUser?.sessionId === u.sessionId ? 'bg-purple-950/30 border-purple-500/40' : ''
+          }`}
       >
         <div className={`w-11 h-11 rounded-full border flex items-center justify-center font-bold text-lg select-none ${avatarBg} relative`}>
           {u.username[0].toUpperCase()}
@@ -226,24 +259,23 @@ export default function Dashboard() {
 
   return (
     <div className="h-screen w-full flex bg-slate-950 text-slate-100 overflow-hidden relative font-sans">
-      
+
       {/* 1. LEFT SIDEBAR (Hidden on mobile if a chat is active) */}
       <aside className={`w-full md:w-[380px] border-r border-slate-800/60 bg-slate-900/20 flex flex-col h-full shrink-0 z-10 backdrop-blur-md ${activeChatUser ? 'hidden md:flex' : 'flex'}`}>
-        
+
         {/* User own profile header */}
         <div className="p-4 border-b border-slate-800/60 flex items-center justify-between gap-3 bg-slate-900/10">
           <div className="flex items-center gap-2.5">
-            <div 
+            <div
               onClick={() => openProfile('self')}
-              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border cursor-pointer select-none transition-transform hover:scale-105 ${
-                user.gender === 'Female' ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30'
-              }`}
+              className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border cursor-pointer select-none transition-transform hover:scale-105 ${user.gender === 'Female' ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30'
+                }`}
             >
               {user.username[0].toUpperCase()}
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-xs truncate flex items-center gap-1 text-slate-200">
-                {user.username} 
+                {user.username}
                 <span className="text-[10px] font-normal text-slate-500 uppercase tracking-widest">({user.gender})</span>
               </h3>
               <p className="text-[11px] text-purple-400 font-medium flex items-center gap-1">
@@ -252,14 +284,14 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-1 relative">
-            <button 
+            <button
               onClick={() => openProfile('self')}
               title="Edit Profile"
               className="p-2 text-slate-400 hover:text-purple-400 hover:bg-slate-800/30 rounded-lg transition-colors cursor-pointer"
             >
               <Edit2 className="w-4 h-4" />
             </button>
-            <button 
+            <button
               onClick={() => setShowLogoutConfirm(true)}
               className="p-2 text-slate-400 hover:text-red-400 hover:bg-slate-800/30 rounded-lg transition-colors cursor-pointer"
               title="Logout"
@@ -270,14 +302,14 @@ export default function Dashboard() {
             {/* Logout Confirmation Popover */}
             {showLogoutConfirm && (
               <>
-                <div 
-                  className="fixed inset-0 z-40" 
+                <div
+                  className="fixed inset-0 z-40"
                   onClick={() => setShowLogoutConfirm(false)}
                 />
                 <div className="absolute right-0 top-11 z-50 w-44 p-3 rounded-xl border border-slate-800/80 bg-slate-950/95 backdrop-blur-md shadow-2xl">
                   <p className="text-[10px] font-bold text-slate-350 mb-2.5 text-center uppercase tracking-wider">Log out session?</p>
                   <div className="flex gap-2">
-                    <button 
+                    <button
                       onClick={() => {
                         setShowLogoutConfirm(false);
                         logout(false);
@@ -286,7 +318,7 @@ export default function Dashboard() {
                     >
                       Logout
                     </button>
-                    <button 
+                    <button
                       onClick={() => setShowLogoutConfirm(false)}
                       className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-bold py-1.5 rounded-lg transition-colors cursor-pointer"
                     >
@@ -301,20 +333,18 @@ export default function Dashboard() {
 
         {/* Tab switch buttons */}
         <div className="grid grid-cols-3 border-b border-slate-800/60 bg-slate-900/10">
-          <button 
+          <button
             onClick={() => setActiveTab('online')}
-            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer ${
-              activeTab === 'online' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
-            }`}
+            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer ${activeTab === 'online' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
+              }`}
           >
             <Users className="w-4 h-4" />
             Online ({filteredUsers.length})
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('inbox')}
-            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer relative ${
-              activeTab === 'inbox' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
-            }`}
+            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer relative ${activeTab === 'inbox' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
+              }`}
           >
             <Mail className="w-4 h-4" />
             Inbox
@@ -324,11 +354,10 @@ export default function Dashboard() {
               </span>
             )}
           </button>
-          <button 
+          <button
             onClick={() => setActiveTab('history')}
-            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer ${
-              activeTab === 'history' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
-            }`}
+            className={`py-3 flex flex-col items-center gap-1 text-slate-400 hover:text-slate-200 border-b-2 text-xs font-bold transition-all duration-200 cursor-pointer ${activeTab === 'history' ? 'border-purple-500 text-purple-400 bg-purple-500/5' : 'border-transparent'
+              }`}
           >
             <Clock className="w-4 h-4" />
             History ({history.length})
@@ -337,18 +366,17 @@ export default function Dashboard() {
 
         {/* Dynamic content wrapper */}
         <div className="flex-1 overflow-y-auto px-3 py-2 scroll-smooth">
-          
+
           {/* TAB 1: ONLINE USERS */}
           {activeTab === 'online' && (
             <div>
               {/* Filter toggle bar */}
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Active Filters</span>
-                <button 
+                <button
                   onClick={() => setShowFilters(!showFilters)}
-                  className={`text-xs gap-1.5 flex items-center font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
-                    showFilters ? 'bg-purple-650/20 text-purple-300 border-purple-550' : 'bg-slate-950/40 text-slate-400 border-slate-800'
-                  }`}
+                  className={`text-xs gap-1.5 flex items-center font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${showFilters ? 'bg-purple-650/20 text-purple-300 border-purple-550' : 'bg-slate-950/40 text-slate-400 border-slate-800'
+                    }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" /> Filters
                 </button>
@@ -365,11 +393,10 @@ export default function Dashboard() {
                         <button
                           key={g}
                           onClick={() => setGenderFilter(g)}
-                          className={`text-xs py-1 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer ${
-                            genderFilter === g
+                          className={`text-xs py-1 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer ${genderFilter === g
                               ? 'bg-purple-600/20 text-purple-300 border-purple-500'
                               : 'bg-slate-900/40 text-slate-400 border-slate-800'
-                          }`}
+                            }`}
                         >
                           {g}
                         </button>
@@ -380,15 +407,15 @@ export default function Dashboard() {
                   {/* Country Filter */}
                   <div className="relative">
                     <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Country</label>
-                    
+
                     {showSidebarCountryDropdown && (
-                      <div 
-                        className="fixed inset-0 z-40" 
+                      <div
+                        className="fixed inset-0 z-40"
                         onClick={() => setShowSidebarCountryDropdown(false)}
                       />
                     )}
-                    
-                    <div 
+
+                    <div
                       className="w-full bg-slate-900 border border-slate-800 rounded-lg py-1 px-2.5 text-xs text-slate-200 flex items-center justify-between cursor-pointer relative z-50 focus-within:border-purple-550"
                       onClick={() => setShowSidebarCountryDropdown(true)}
                     >
@@ -406,7 +433,7 @@ export default function Dashboard() {
                     {showSidebarCountryDropdown && (
                       <div className="absolute left-0 right-0 mt-1 bg-slate-900 border border-slate-800 rounded-lg max-h-48 overflow-y-auto z-50 shadow-2xl scrollbar-thin divide-y divide-slate-850/80 animate-fadeIn">
                         {(() => {
-                          const matches = FILTER_COUNTRIES.filter(c => 
+                          const matches = FILTER_COUNTRIES.filter(c =>
                             c.toLowerCase().includes(sidebarCountrySearch.toLowerCase())
                           );
                           if (matches.length === 0) {
@@ -420,9 +447,8 @@ export default function Dashboard() {
                                 setSidebarCountrySearch('');
                                 setShowSidebarCountryDropdown(false);
                               }}
-                              className={`p-2 text-[11px] text-slate-350 hover:bg-purple-950/40 hover:text-purple-305 bg-slate-900 cursor-pointer ${
-                                countryFilter === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
-                              }`}
+                              className={`p-2 text-[11px] text-slate-350 hover:bg-purple-950/40 hover:text-purple-305 bg-slate-900 cursor-pointer ${countryFilter === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
+                                }`}
                             >
                               {c}
                             </div>
@@ -436,22 +462,22 @@ export default function Dashboard() {
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Min Age</label>
-                      <input 
-                        type="number" 
-                        min="18" 
-                        max="99" 
-                        value={ageMin} 
+                      <input
+                        type="number"
+                        min="18"
+                        max="99"
+                        value={ageMin}
                         onChange={(e) => setAgeMin(e.target.value)}
                         className="w-full bg-slate-990 border border-slate-800 rounded-lg py-1 px-2.5 text-xs focus:outline-none"
                       />
                     </div>
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1">Max Age</label>
-                      <input 
-                        type="number" 
-                        min="18" 
-                        max="99" 
-                        value={ageMax} 
+                      <input
+                        type="number"
+                        min="18"
+                        max="99"
+                        value={ageMax}
                         onChange={(e) => setAgeMax(e.target.value)}
                         className="w-full bg-slate-990 border border-slate-800 rounded-lg py-1 px-2.5 text-xs focus:outline-none"
                       />
@@ -461,7 +487,12 @@ export default function Dashboard() {
               )}
 
               {/* Render Search Results online list */}
-              {getSortedUsers().length === 0 ? (
+              {isLoadingUsers ? (
+                <div className="flex flex-col items-center justify-center py-12 gap-3 text-slate-500 text-xs font-semibold">
+                  <RefreshCw className="w-5 h-5 animate-spin text-purple-400" />
+                  <span>Searching for matching users...</span>
+                </div>
+              ) : getSortedUsers().length === 0 ? (
                 <div className="text-center py-8 text-xs text-slate-500 font-medium">
                   🔍 No active matching users found.
                 </div>
@@ -482,14 +513,13 @@ export default function Dashboard() {
                 inbox.map(item => {
                   const isFemale = item.gender === 'Female';
                   const avatarBg = isFemale ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30';
-                  
+
                   return (
-                    <div 
+                    <div
                       key={item.sessionId}
                       onClick={() => selectChat(item)}
-                      className={`flex items-center gap-3 p-3.5 my-1.5 rounded-xl border border-slate-800/40 bg-slate-900/30 hover:bg-purple-950/20 hover:border-purple-500/20 transition-all duration-200 cursor-pointer relative ${
-                        activeChatUser?.sessionId === item.sessionId ? 'bg-purple-950/30 border-purple-500/40' : ''
-                      }`}
+                      className={`flex items-center gap-3 p-3.5 my-1.5 rounded-xl border border-slate-800/40 bg-slate-900/30 hover:bg-purple-950/20 hover:border-purple-500/20 transition-all duration-200 cursor-pointer relative ${activeChatUser?.sessionId === item.sessionId ? 'bg-purple-950/30 border-purple-500/40' : ''
+                        }`}
                     >
                       <div className={`w-11 h-11 rounded-full border flex items-center justify-center font-bold text-lg select-none ${avatarBg}`}>
                         {item.username[0].toUpperCase()}
@@ -533,19 +563,18 @@ export default function Dashboard() {
       </aside>
 
       {/* 2. RIGHT CHAT WINDOW (Hidden on mobile unless a chat is active) */}
-      <main className={`flex-1 flex-col h-full bg-radial from-slate-900/80 via-slate-950 to-black relative ${activeChatUser ? 'flex' : 'hidden md:flex'}`}>
-        
+      <main className={`flex-1 min-w-0 flex-col h-full bg-radial from-slate-900/80 via-slate-950 to-black relative ${activeChatUser ? 'flex' : 'hidden md:flex'}`}>
+
         {activeChatUser ? (
           <div className="flex flex-col h-full">
             {/* Active partner header */}
             <div className="p-4 border-b border-slate-800/60 bg-slate-900/10 flex justify-between items-center shrink-0 backdrop-blur-md">
-              <div 
+              <div
                 className="flex items-center gap-3 cursor-pointer"
                 onClick={() => openProfile('partner', activeChatUser)}
               >
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border select-none ${
-                  activeChatUser.gender === 'Female' ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30'
-                }`}>
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold border select-none ${activeChatUser.gender === 'Female' ? 'bg-pink-500/10 border-pink-500/30' : 'bg-blue-500/10 border-blue-500/30'
+                  }`}>
                   {activeChatUser.username[0].toUpperCase()}
                 </div>
                 <div className="min-w-0">
@@ -562,7 +591,7 @@ export default function Dashboard() {
               </div>
 
               <div className="flex items-center gap-3">
-                <button 
+                <button
                   onClick={() => openProfile('partner', activeChatUser)}
                   className="p-2 md:px-3.5 md:py-1.5 rounded-lg border border-slate-850 bg-slate-900/30 text-xs font-bold hover:border-purple-550 transition-colors shadow-sm cursor-pointer flex items-center justify-center gap-1.5"
                   title="View Profile"
@@ -571,7 +600,7 @@ export default function Dashboard() {
                   <span className="hidden md:inline">View Profile</span>
                 </button>
                 {/* Back button (Only visible on mobile keys) */}
-                <button 
+                <button
                   onClick={() => setActiveChatUser(null)}
                   className="md:hidden p-2 text-slate-400 hover:text-slate-200 rounded-lg transition-colors cursor-pointer flex items-center gap-1 mr-1"
                   title="Back to Online Users"
@@ -579,7 +608,7 @@ export default function Dashboard() {
                   <ArrowLeft className="w-5 h-5" />
                   <span className="text-xs font-bold">Back</span>
                 </button>
-                <button 
+                <button
                   onClick={() => setActiveChatUser(null)}
                   className="hidden md:block p-2 text-slate-400 hover:text-slate-200 rounded-lg transition-colors cursor-pointer"
                   title="Close Convo"
@@ -590,7 +619,7 @@ export default function Dashboard() {
             </div>
 
             {/* Chat Messages Log Panel */}
-            <div 
+            <div
               onScroll={handleChatScroll}
               className="flex-1 overflow-y-auto p-4 space-y-3.5"
             >
@@ -607,21 +636,20 @@ export default function Dashboard() {
 
               {activeMessages.slice(-visibleCount).map((msg, idx) => {
                 const isSelf = msg.fromSessionId === user.sessionId;
-                
+
                 return (
                   <div key={msg.id || idx} className={`flex ${isSelf ? 'justify-end' : 'justify-start'}`}>
-                    <div className="max-w-[70%]">
+                    <div className="max-w-[55%]">
                       <div className="flex items-center gap-1.5 mb-1 px-1 justify-between text-[10px] text-slate-500 font-semibold">
                         <span>{isSelf ? 'You' : msg.fromUsername}</span>
                         <span>
                           {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
-                      <div className={`p-3 rounded-2xl text-sm font-medium shadow-md leading-relaxed whitespace-pre-wrap ${
-                        isSelf 
-                          ? 'bg-purple-600 text-slate-100 rounded-tr-none' 
+                      <div className={`p-3 rounded-2xl text-sm font-medium shadow-md leading-relaxed whitespace-pre-wrap break-words ${isSelf
+                          ? 'bg-purple-600 text-slate-100 rounded-tr-none'
                           : 'bg-slate-900 border border-slate-800/80 text-slate-200 rounded-tl-none'
-                      }`}>
+                        }`}>
                         {msg.msg}
                       </div>
                     </div>
@@ -638,19 +666,30 @@ export default function Dashboard() {
                   <span>⚠️</span> {spamWarning}
                 </div>
               )}
-              <div className="flex items-center gap-3">
-                <input
-                  type="text"
-                  disabled={activeChatUser.isOffline}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder={activeChatUser.isOffline ? "Stranger has logged out. Close this chat." : "Type a message anonymously..."}
-                  className="flex-1 bg-slate-950 border border-slate-800 hover:border-slate-700/80 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-all font-medium text-sm disabled:opacity-50"
-                />
+              <div className="flex items-center gap-3 w-full">
+                <div className="flex-1 relative flex items-center">
+                  <input
+                    type="text"
+                    maxLength={MAX_MSG_LENGTH}
+                    disabled={activeChatUser.isOffline}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    placeholder={activeChatUser.isOffline ? "Stranger has logged out. Close this chat." : "Type a message anonymously..."}
+                    className="w-full bg-slate-950 border border-slate-800 hover:border-slate-700/80 rounded-xl pl-4 pr-16 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500 transition-all font-medium text-sm disabled:opacity-50"
+                  />
+                  {inputText.length > 0 && (
+                    <span className={`absolute right-4 text-xs font-semibold select-none ${inputText.length >= MAX_MSG_LENGTH - 100
+                        ? 'text-red-400 font-bold animate-pulse'
+                        : 'text-slate-500'
+                      }`}>
+                      {MAX_MSG_LENGTH - inputText.length}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="submit"
-                  disabled={activeChatUser.isOffline || !inputText.trim()}
-                  className="p-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg hover:shadow-purple-500/20 active:translate-y-[1px] transition-all duration-150 cursor-pointer disabled:opacity-50"
+                  disabled={activeChatUser.isOffline || !inputText.trim() || inputText.length > MAX_MSG_LENGTH}
+                  className="p-3 bg-purple-600 hover:bg-purple-500 text-white rounded-xl shadow-lg hover:shadow-purple-500/20 active:translate-y-[1px] transition-all duration-150 cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   <Send className="w-5 h-5" />
                 </button>
@@ -687,13 +726,13 @@ export default function Dashboard() {
       {showProfileDrawer && (
         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-end animate-fadeIn">
           <div className="w-full sm:w-[380px] bg-slate-905 h-full border-l border-slate-800 p-6 flex flex-col justify-between shadow-2xl animate-slideLeft">
-            
+
             <div>
               <div className="flex justify-between items-center mb-6">
                 <h3 className="font-extrabold text-lg text-slate-200">
                   {profileType === 'self' ? 'Custom Profile Details' : `${activeChatUser.username}'s Details`}
                 </h3>
-                <button 
+                <button
                   onClick={() => setShowProfileDrawer(false)}
                   className="p-1 hover:bg-slate-850 rounded-lg text-slate-400 cursor-pointer"
                 >
@@ -706,15 +745,15 @@ export default function Dashboard() {
                 <form className="space-y-4 text-xs font-semibold text-slate-350 uppercase tracking-wider">
                   <div className="relative">
                     <label className="block mb-1.5">Country</label>
-                    
+
                     {showDrawerCountryDropdown && (
-                      <div 
-                        className="fixed inset-0 z-40" 
+                      <div
+                        className="fixed inset-0 z-40"
                         onClick={() => setShowDrawerCountryDropdown(false)}
                       />
                     )}
-                    
-                    <div 
+
+                    <div
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-4 text-slate-300 text-xs focus-within:border-purple-500 flex items-center justify-between cursor-pointer relative z-50 font-medium"
                       onClick={() => setShowDrawerCountryDropdown(true)}
                     >
@@ -732,7 +771,7 @@ export default function Dashboard() {
                     {showDrawerCountryDropdown && (
                       <div className="absolute left-0 right-0 mt-1 bg-slate-950 border border-slate-800 rounded-lg max-h-48 overflow-y-auto z-50 shadow-2xl scrollbar-thin divide-y divide-slate-900/60 animate-fadeIn">
                         {(() => {
-                          const matches = COUNTRIES.filter(c => 
+                          const matches = COUNTRIES.filter(c =>
                             c.toLowerCase().includes(drawerCountrySearch.toLowerCase())
                           );
                           if (matches.length === 0) {
@@ -746,9 +785,8 @@ export default function Dashboard() {
                                 setDrawerCountrySearch('');
                                 setShowDrawerCountryDropdown(false);
                               }}
-                              className={`p-2.5 text-xs text-slate-355 hover:bg-purple-950/40 hover:text-purple-300 transition-colors cursor-pointer font-medium bg-slate-950 ${
-                                editCountry === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
-                              }`}
+                              className={`p-2.5 text-xs text-slate-355 hover:bg-purple-950/40 hover:text-purple-300 transition-colors cursor-pointer font-medium bg-slate-950 ${editCountry === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
+                                }`}
                             >
                               {c}
                             </div>
@@ -759,8 +797,8 @@ export default function Dashboard() {
                   </div>
                   <div>
                     <label className="block mb-1.5">State / Region</label>
-                    <input 
-                      type="text" 
+                    <input
+                      type="text"
                       value={editState}
                       onChange={(e) => setEditState(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-4 text-slate-200 text-sm focus:outline-none normal-case font-medium"

@@ -12,7 +12,14 @@ export const useSocket = () => useContext(SocketContext);
 
 export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem('chatind_user');
+      return stored ? JSON.parse(stored) : null;
+    } catch (e) {
+      return null;
+    }
+  });
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [messages, setMessages] = useState({}); // roomId -> message[]
   const [activeChatUser, setActiveChatUser] = useState(null);
@@ -291,6 +298,10 @@ export const SocketProvider = ({ children }) => {
       if (activeChatUserRef.current && activeChatUserRef.current.sessionId === sessionId) {
         setActiveChatUser(prev => prev ? { ...prev, isOffline: true } : null);
       }
+      // Remove from inbox
+      setInbox(prev => prev.filter(item => item.sessionId !== sessionId));
+      // Remove from history
+      setHistory(prev => prev.filter(item => item.sessionId !== sessionId));
     });
 
     return () => {
@@ -355,13 +366,8 @@ export const SocketProvider = ({ children }) => {
         });
         return updated.sort((a, b) => b.timestamp - a.timestamp);
       } else {
-        const newThread = {
-          ...partnerDetails,
-          unread: 0,
-          lastMessage: text,
-          timestamp: payload.timestamp
-        };
-        return [newThread, ...prev];
+        // Do not add to inbox if we are the ones starting the chat and they haven't replied yet
+        return prev;
       }
     });
 
