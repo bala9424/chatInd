@@ -30,6 +30,27 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('online'); // online, inbox, history
   const [inputText, setInputText] = useState('');
 
+  // Dynamic Viewport Syncing for physical mobile devices (anchors keyboard & header)
+  useEffect(() => {
+    const handleViewportChange = () => {
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--vh', `${vh}px`);
+    };
+
+    window.visualViewport?.addEventListener('resize', handleViewportChange);
+    window.visualViewport?.addEventListener('scroll', handleViewportChange);
+    window.addEventListener('resize', handleViewportChange);
+    
+    // Initial call
+    handleViewportChange();
+
+    return () => {
+      window.visualViewport?.removeEventListener('resize', handleViewportChange);
+      window.visualViewport?.removeEventListener('scroll', handleViewportChange);
+      window.removeEventListener('resize', handleViewportChange);
+    };
+  }, []);
+
   // Filtering States
   const [genderFilter, setGenderFilter] = useState('All');
   const [countryFilter, setCountryFilter] = useState('All');
@@ -290,7 +311,10 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="h-screen w-full flex bg-slate-950 text-slate-100 overflow-hidden relative font-sans">
+    <div 
+      className="w-full flex bg-slate-950 text-slate-100 overflow-hidden relative font-sans"
+      style={{ height: 'var(--vh, 100dvh)' }}
+    >
 
       {/* 1. LEFT SIDEBAR (Hidden on mobile if a chat is active) */}
       <aside className={`w-full md:w-[380px] border-r border-slate-800/60 bg-slate-900/20 flex flex-col h-full shrink-0 z-10 backdrop-blur-md ${activeChatUser ? 'hidden md:flex' : 'flex'}`}>

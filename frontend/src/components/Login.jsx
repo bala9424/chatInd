@@ -65,7 +65,7 @@ export default function Login() {
   const activeError = error || loginError;
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-radial from-slate-900 via-slate-950 to-black px-4 py-8 relative overflow-hidden">
+    <div className="absolute inset-0 h-full w-full flex items-center justify-center bg-radial from-slate-900 via-slate-950 to-black px-4 py-8 overflow-y-auto">
       {/* Background neon glows */}
       <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-purple-600/10 rounded-full blur-3xl -z-10 animate-pulse"></div>
       <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600/10 rounded-full blur-3xl -z-10 animate-pulse delay-700"></div>
