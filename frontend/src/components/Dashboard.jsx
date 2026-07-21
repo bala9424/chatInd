@@ -21,7 +21,10 @@ export default function Dashboard() {
     selectChat,
     logout,
     setActiveChatUser,
-    socket
+    socket,
+    showInactivityWarning,
+    inactivityWarningSeconds,
+    keepSessionActive
   } = useSocket();
 
   const [activeTab, setActiveTab] = useState('online'); // online, inbox, history
@@ -29,13 +32,21 @@ export default function Dashboard() {
 
   // Filtering States
   const [genderFilter, setGenderFilter] = useState('All');
-  const [countryFilter, setCountryFilter] = useState(user?.country || 'All');
+  const [countryFilter, setCountryFilter] = useState('All');
   const [sidebarCountrySearch, setSidebarCountrySearch] = useState('');
   const [showSidebarCountryDropdown, setShowSidebarCountryDropdown] = useState(false);
   const [ageMin, setAgeMin] = useState('18');
   const [ageMax, setAgeMax] = useState('99');
   const [filteredUsers, setFilteredUsers] = useState([]);
   const [showFilters, setShowFilters] = useState(false);
+
+  const isFilterActive = genderFilter !== 'All' || countryFilter !== 'All' || ageMin !== '18' || ageMax !== '99';
+
+  // Draft Filtering States (for non-instant Apply/Clear behaviour)
+  const [draftGender, setDraftGender] = useState('All');
+  const [draftCountry, setDraftCountry] = useState('All');
+  const [draftAgeMin, setDraftAgeMin] = useState('18');
+  const [draftAgeMax, setDraftAgeMax] = useState('99');
   const [isLoadingUsers, setIsLoadingUsers] = useState(true);
 
   // Profile Form States
@@ -126,6 +137,27 @@ export default function Dashboard() {
       ageMin: parseInt(ageMin),
       ageMax: parseInt(ageMax),
     });
+  };
+
+  const handleApplyFilters = () => {
+    setGenderFilter(draftGender);
+    setCountryFilter(draftCountry);
+    setAgeMin(draftAgeMin);
+    setAgeMax(draftAgeMax);
+    setShowFilters(false);
+  };
+
+  const handleClearFilters = () => {
+    setDraftGender('All');
+    setDraftCountry('All');
+    setDraftAgeMin('18');
+    setDraftAgeMax('99');
+    
+    setGenderFilter('All');
+    setCountryFilter('All');
+    setAgeMin('18');
+    setAgeMax('99');
+    setShowFilters(false);
   };
 
   useEffect(() => {
@@ -369,22 +401,45 @@ export default function Dashboard() {
 
           {/* TAB 1: ONLINE USERS */}
           {activeTab === 'online' && (
-            <div>
+            <div className="relative">
               {/* Filter toggle bar */}
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Active Filters</span>
-                <button
-                  onClick={() => setShowFilters(!showFilters)}
-                  className={`text-xs gap-1.5 flex items-center font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${showFilters ? 'bg-purple-650/20 text-purple-300 border-purple-550' : 'bg-slate-950/40 text-slate-400 border-slate-800'
-                    }`}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" /> Filters
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {isFilterActive && (
+                    <button
+                      onClick={handleClearFilters}
+                      title="Clear Active Filters"
+                      className="text-xs p-1 px-2 rounded-lg border border-red-950/45 bg-red-950/15 hover:bg-red-500/10 text-red-400 hover:border-red-500/30 transition-all duration-200 cursor-pointer flex items-center gap-1"
+                    >
+                      <X className="w-3 h-3" />
+                      <span className="text-[10px] font-semibold">Clear</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => {
+                      if (!showFilters) {
+                        setDraftGender(genderFilter);
+                        setDraftCountry(countryFilter);
+                        setDraftAgeMin(ageMin);
+                        setDraftAgeMax(ageMax);
+                      }
+                      setShowFilters(!showFilters);
+                    }}
+                    className={`text-xs gap-1.5 flex items-center font-bold px-2.5 py-1 rounded-lg border transition-colors cursor-pointer relative ${showFilters ? 'bg-purple-650/20 text-purple-300 border-purple-550' : 'bg-slate-950/40 text-slate-400 border-slate-800'
+                      }`}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" /> Filters
+                    {isFilterActive && (
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border border-slate-900 animate-pulse" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               {/* Collapsible filters box */}
               {showFilters && (
-                <div className="p-3 mb-3 bg-slate-950/60 border border-slate-800/80 rounded-xl space-y-3 animate-fadeIn">
+                <div className="absolute left-0 right-0 top-9 mx-0.5 p-3.5 bg-slate-900 border border-slate-800 rounded-xl space-y-3 z-50 shadow-2xl animate-fadeIn">
                   {/* Gender Filter */}
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Gender</label>
@@ -392,8 +447,8 @@ export default function Dashboard() {
                       {['All', 'Male', 'Female'].map(g => (
                         <button
                           key={g}
-                          onClick={() => setGenderFilter(g)}
-                          className={`text-xs py-1 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer ${genderFilter === g
+                          onClick={() => setDraftGender(g)}
+                          className={`text-xs py-1 px-2.5 rounded-lg border font-semibold transition-colors cursor-pointer ${draftGender === g
                               ? 'bg-purple-600/20 text-purple-300 border-purple-500'
                               : 'bg-slate-900/40 text-slate-400 border-slate-800'
                             }`}
@@ -422,7 +477,7 @@ export default function Dashboard() {
                       <input
                         type="text"
                         placeholder="Search country..."
-                        value={showSidebarCountryDropdown ? sidebarCountrySearch : countryFilter}
+                        value={showSidebarCountryDropdown ? sidebarCountrySearch : draftCountry}
                         onChange={(e) => setSidebarCountrySearch(e.target.value)}
                         onFocus={() => setShowSidebarCountryDropdown(true)}
                         className="bg-transparent w-full text-xs text-slate-100 placeholder-slate-650 focus:outline-none"
@@ -443,12 +498,12 @@ export default function Dashboard() {
                             <div
                               key={c}
                               onClick={() => {
-                                setCountryFilter(c);
+                                setDraftCountry(c);
                                 setSidebarCountrySearch('');
                                 setShowSidebarCountryDropdown(false);
                               }}
-                              className={`p-2 text-[11px] text-slate-350 hover:bg-purple-950/40 hover:text-purple-305 bg-slate-900 cursor-pointer ${countryFilter === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
-                                }`}
+                              className={`p-2 text-[11px] text-slate-350 hover:bg-purple-950/40 hover:text-purple-305 bg-slate-900 cursor-pointer ${draftCountry === c ? 'bg-purple-950/20 text-purple-300 font-semibold' : ''
+                                 }`}
                             >
                               {c}
                             </div>
@@ -466,8 +521,8 @@ export default function Dashboard() {
                         type="number"
                         min="18"
                         max="99"
-                        value={ageMin}
-                        onChange={(e) => setAgeMin(e.target.value)}
+                        value={draftAgeMin}
+                        onChange={(e) => setDraftAgeMin(e.target.value)}
                         className="w-full bg-slate-990 border border-slate-800 rounded-lg py-1 px-2.5 text-xs focus:outline-none"
                       />
                     </div>
@@ -477,11 +532,27 @@ export default function Dashboard() {
                         type="number"
                         min="18"
                         max="99"
-                        value={ageMax}
-                        onChange={(e) => setAgeMax(e.target.value)}
+                        value={draftAgeMax}
+                        onChange={(e) => setDraftAgeMax(e.target.value)}
                         className="w-full bg-slate-990 border border-slate-800 rounded-lg py-1 px-2.5 text-xs focus:outline-none"
                       />
                     </div>
+                  </div>
+
+                  {/* Apply & Clear buttons */}
+                  <div className="flex gap-2 pt-1.5 border-t border-slate-800/50">
+                    <button
+                      onClick={handleClearFilters}
+                      className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-850 border border-slate-800 hover:border-slate-700 text-slate-300 rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      Clear All
+                    </button>
+                    <button
+                      onClick={handleApplyFilters}
+                      className="flex-1 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold transition-all shadow-md hover:shadow-purple-500/10 cursor-pointer"
+                    >
+                      Apply Filters
+                    </button>
                   </div>
                 </div>
               )}
@@ -840,6 +911,46 @@ export default function Dashboard() {
               </button>
             )}
 
+          </div>
+        </div>
+      )}
+
+      {/* INACTIVITY WARNING GLASSMORPHIC MODAL */}
+      {showInactivityWarning && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-[9999] flex items-center justify-center p-4 animate-fadeIn">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-6 text-center shadow-2xl relative space-y-4">
+            <div className="mx-auto w-12 h-12 bg-amber-500/10 border border-amber-500/35 rounded-full flex items-center justify-center text-amber-500 animate-pulse">
+              <Clock className="w-6 h-6" />
+            </div>
+            
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-slate-100">Are you still there?</h3>
+              <p className="text-xs text-slate-400 leading-normal">
+                You've been inactive for 14.5 minutes. To protect your session, you will be automatically logged out in:
+              </p>
+            </div>
+            
+            <div className="py-1">
+              <span className="text-4xl font-extrabold text-amber-550 tabular-nums">
+                {inactivityWarningSeconds}
+              </span>
+              <span className="text-[10px] text-slate-500 font-bold block mt-1 uppercase tracking-wider">seconds remaining</span>
+            </div>
+            
+            <div className="flex flex-col gap-2 pt-2">
+              <button
+                onClick={keepSessionActive}
+                className="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-2.5 rounded-xl transition-all shadow-md hover:shadow-purple-500/10 cursor-pointer text-xs"
+              >
+                Yes, Continue Chatting
+              </button>
+              <button
+                onClick={() => logout(false)}
+                className="w-full bg-slate-950/40 hover:bg-slate-850 hover:text-red-400 text-slate-400 border border-slate-850 py-2.5 rounded-xl transition-colors cursor-pointer text-xs font-semibold"
+              >
+                Logout Now
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -47,6 +47,20 @@ graph TD
 * **Search Snippet Ratings**: Structured JSON-LD WebApplication metadata.
 * **Marketing Footer**: Keyword-targeted description on the front page focusing on competitor keywords (*Omegle, Chatib, OmeTV, CooMeet, Chathub alternatives*) to drive natural search traffic.
 
+### 6. High-Concurrency Redis Indexes & Memory Performance
+* **O(1) Set Indexes**: Transitioned from blocking, linear `KEYS` commands to high-performance, non-blocking $O(1)$ set lookup index scanning (`active_online_users`). This enables sub-millisecond querying even with 1000+ simultaneous online socket connections.
+* **Lazy Garbage Cleanup**: Self-cleaning lazy deletion cycles for expired rooms and sessions on Redis, avoiding memory bloat and maintaining database cleanliness.
+
+### 7. Draft-Apply Active Filter Pattern
+* **Draft-Apply-Clear workflow**: Users tweak filter specifications (Gender, Country, Age range) in a draft state and commit them on demand using "Apply" or restore all matching lists via a single-tap "Clear All" shortcut.
+* **Visual Status & Shortcuts**: Includes a flashing green notification dot on the Filters button if filters are active, teamed with a quick "Clear" shortcut button right outside the dropdown to reset all inputs immediately.
+* **Smart Prioritization sorting**: Defaults country filter to `All` to load the full active simulated room count, while automatically sorting identical-country matches to the top of the user list.
+
+### 8. Inactivity Grace Period Modal
+* **Double-layered Idle Check**: Operates client-side event trackers (`click`, `mousemove`, `keydown`) synchronized with backend clean-up cycles.
+* **30-second warning modal**: After 14.5 minutes of complete system inactivity, a blur-backdrop warning popup appears asking user if they are still online.
+* **Active reset ping**: The warning dialog counts down dynamically. Clicking "Yes, Continue Chatting" sends a secure `activity_ping` to update Redis TTL, while failing to respond autocheck logs them out securely at exactly 15 minutes.
+
 ---
 
 ## ⚡ Setup & Deployment

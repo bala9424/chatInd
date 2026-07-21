@@ -62,17 +62,34 @@ async function getActiveUsers() {
     return Array.from(inMemoryStore.sessions.values());
   }
   try {
-    const keys = await redis.keys('session:*');
-    if (keys.length === 0) return [];
+    const sessionIds = await redis.smembers('active_online_users');
+    if (sessionIds.length === 0) return [];
     
     // Fetch all hashes
     const pipeline = redis.pipeline();
-    keys.forEach(key => pipeline.hgetall(key));
+    sessionIds.forEach(id => pipeline.hgetall(`session:${id}`));
     const results = await pipeline.exec();
     
-    return results
-      .map(([err, val]) => val)
-      .filter(user => user && user.username);
+    const activeUsers = [];
+    const expiredSessionIds = [];
+    
+    results.forEach(([err, val], idx) => {
+      const sid = sessionIds[idx];
+      if (val && val.username) {
+        activeUsers.push(val);
+      } else {
+        expiredSessionIds.push(sid);
+      }
+    });
+
+    // Clean up expired sessions from Set in background
+    if (expiredSessionIds.length > 0) {
+      redis.srem('active_online_users', ...expiredSessionIds).catch(err => {
+        console.error('Lazy srem error:', err.message);
+      });
+    }
+
+    return activeUsers;
   } catch (err) {
     console.error('Failed to get active Redis users:', err);
     return Array.from(inMemoryStore.sessions.values());
@@ -99,11 +116,14 @@ async function purgeUser(sessionId) {
         username = user.username;
       }
       await redis.del(`session:${sessionId}`);
+      await redis.srem('active_online_users', sessionId);
+
       // Find and delete any active rooms associated with this user
-      const roomKeys = await redis.keys(`room:*${sessionId}*`);
-      if (roomKeys.length > 0) {
+      const roomIds = await redis.smembers(`user_rooms:${sessionId}`);
+      if (roomIds.length > 0) {
         const pipeline = redis.pipeline();
-        roomKeys.forEach(k => pipeline.del(k));
+        roomIds.forEach(r => pipeline.del(r));
+        pipeline.del(`user_rooms:${sessionId}`);
         await pipeline.exec();
       }
     } catch (err) {
@@ -165,6 +185,7 @@ io.on('connection', (socket) => {
     } else {
       try {
         await redis.hset(`session:${sessionId}`, sessionData);
+        await redis.sadd('active_online_users', sessionId);
         // Expire key after 1 hour (auto-wiped if connection completely dies)
         await redis.expire(`session:${sessionId}`, 3600);
       } catch (err) {
@@ -254,6 +275,12 @@ io.on('connection', (socket) => {
         await redis.rpush(roomId, JSON.stringify(messagePayload));
         await redis.ltrim(roomId, -100, -1); // Limit length to last 100 messages
         await redis.expire(roomId, 3600 * 2); // Expire in 2 hours of quiet time
+        
+        // Track rooms associated with both active users for clean O(1) purge later
+        await redis.sadd(`user_rooms:${fromSessionId}`, roomId);
+        await redis.sadd(`user_rooms:${toSessionId}`, roomId);
+        await redis.expire(`user_rooms:${fromSessionId}`, 3600 * 2);
+        await redis.expire(`user_rooms:${toSessionId}`, 3600 * 2);
       } catch (err) {
         console.error('Failed to cache message in Redis:', err);
       }

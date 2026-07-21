@@ -28,6 +28,11 @@ export const SocketProvider = ({ children }) => {
   const [inactiveLoggedOut, setInactiveLoggedOut] = useState(false);
   const [loginError, setLoginError] = useState(null);
 
+  // Inactivity Warning States
+  const [showInactivityWarning, setShowInactivityWarning] = useState(false);
+  const [inactivityWarningSeconds, setInactivityWarningSeconds] = useState(30);
+  const countdownIntervalRef = useRef(null);
+
   // References to keep event handlers fresh without re-binding
   const activeChatUserRef = useRef(activeChatUser);
   const timeoutRef = useRef(null);
@@ -59,6 +64,11 @@ export const SocketProvider = ({ children }) => {
 
   // Clean / Reset state on Logout
   const logout = (isAuto = false) => {
+    // Clear inactivity check timers on logout
+    setShowInactivityWarning(false);
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
     const sid = localStorage.getItem('chatind_session_id');
     if (socket && sid) {
       socket.emit('logout', { sessionId: sid });
@@ -84,18 +94,53 @@ export const SocketProvider = ({ children }) => {
     setSocket(newSocket);
   };
 
-  // Activity interaction reset timer (15 minutes)
+  // Trigger warning 30 seconds before auto-logout
+  const triggerInactivityWarning = () => {
+    setShowInactivityWarning(true);
+    setInactivityWarningSeconds(30);
+
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+
+    let secondsLeft = 30;
+    countdownIntervalRef.current = setInterval(() => {
+      secondsLeft -= 1;
+      setInactivityWarningSeconds(secondsLeft);
+
+      if (secondsLeft <= 0) {
+        clearInterval(countdownIntervalRef.current);
+        console.log('⏰ Inactivity warning expired. Auto-logging out...');
+        setShowInactivityWarning(false);
+        logout(true);
+      }
+    }, 1000);
+  };
+
+  // Activity interaction reset timer (14.5 minutes check)
   const resetInactivityTimer = () => {
+    if (showInactivityWarning) return; // Keep warning active, don't silent-reset on bg mouse moves
+
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    
-    // If not logged in, no need to trigger timer
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+
     const storedUser = localStorage.getItem('chatind_user');
     if (!storedUser) return;
 
     timeoutRef.current = setTimeout(() => {
-      console.log('⏰ 15 minutes of inactivity reached. Logging out...');
-      logout(true);
-    }, 15 * 60 * 1000); // 15 mins
+      triggerInactivityWarning();
+    }, 14.5 * 60 * 1000); // 14 mins 30 secs warning threshold
+  };
+
+  // Keep session active (Stay Online)
+  const keepSessionActive = () => {
+    setShowInactivityWarning(false);
+    if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
+    resetInactivityTimer();
+    
+    // Send immediate activity ping
+    const storedUser = localStorage.getItem('chatind_user');
+    if (socket && storedUser) {
+      socket.emit('activity_ping', { sessionId: JSON.parse(storedUser).sessionId });
+    }
   };
 
   // Emit activity ping to server
@@ -420,7 +465,11 @@ export const SocketProvider = ({ children }) => {
       logout,
       sendMessage,
       selectChat,
-      setActiveChatUser
+      setActiveChatUser,
+      resetInactivityTimer,
+      showInactivityWarning,
+      inactivityWarningSeconds,
+      keepSessionActive
     }}>
       {children}
     </SocketContext.Provider>
