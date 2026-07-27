@@ -12,6 +12,8 @@ export const useSocket = () => useContext(SocketContext);
 
 export const SocketProvider = ({ children }) => {
   const [socket, setSocket] = useState(null);
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+  const [isReconnecting, setIsReconnecting] = useState(false);
   const [user, setUser] = useState(() => {
     try {
       const stored = localStorage.getItem('chatind_user');
@@ -36,6 +38,27 @@ export const SocketProvider = ({ children }) => {
   // References to keep event handlers fresh without re-binding
   const activeChatUserRef = useRef(activeChatUser);
   const timeoutRef = useRef(null);
+
+  // Monitor Window Network Status (Online / Offline)
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOffline(false);
+      if (socket && !socket.connected) {
+        socket.connect();
+      }
+    };
+    const handleOffline = () => {
+      setIsOffline(true);
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [socket]);
 
   useEffect(() => {
     activeChatUserRef.current = activeChatUser;
@@ -90,7 +113,14 @@ export const SocketProvider = ({ children }) => {
     }
 
     // Reconnect socket for next guest session
-    const newSocket = io(SOCKET_URL, { autoConnect: true });
+    const newSocket = io(SOCKET_URL, {
+      autoConnect: true,
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 3000,
+      transports: ['websocket', 'polling']
+    });
     setSocket(newSocket);
   };
 
@@ -207,7 +237,13 @@ export const SocketProvider = ({ children }) => {
 
   // Initialize Socket Connection
   useEffect(() => {
-    const newSocket = io(SOCKET_URL);
+    const newSocket = io(SOCKET_URL, {
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 3000,
+      transports: ['websocket', 'polling']
+    });
     setSocket(newSocket);
 
     // Try auto-restoring session on connection load
@@ -220,16 +256,35 @@ export const SocketProvider = ({ children }) => {
     return () => newSocket.close();
   }, []);
 
-  // Configure Core WebSocket Listeners
+  // Configure Core WebSocket Listeners & Connection Auto-recovery
   useEffect(() => {
     if (!socket) return;
 
     socket.on('connect', () => {
       console.log('Connected to socket gateway');
+      setIsReconnecting(false);
+      setIsOffline(false);
       const storedUser = localStorage.getItem('chatind_user');
       if (storedUser) {
         socket.emit('login', JSON.parse(storedUser));
       }
+    });
+
+    socket.on('disconnect', (reason) => {
+      console.warn('Socket disconnected:', reason);
+      setIsReconnecting(true);
+      if (reason === 'io server disconnect') {
+        socket.connect();
+      }
+    });
+
+    socket.on('reconnect_attempt', () => {
+      setIsReconnecting(true);
+    });
+
+    socket.on('reconnect', () => {
+      setIsReconnecting(false);
+      setIsOffline(false);
     });
 
     socket.on('login_success', (userData) => {
@@ -326,7 +381,6 @@ export const SocketProvider = ({ children }) => {
 
     socket.on('message_ack', ({ id }) => {
       // Message acknowledged by server
-      // Typically used to toggle message loader status to custom tick marks
     });
 
     socket.on('chat_history', ({ toSessionId, history: logs }) => {
@@ -351,6 +405,9 @@ export const SocketProvider = ({ children }) => {
 
     return () => {
       socket.off('connect');
+      socket.off('disconnect');
+      socket.off('reconnect_attempt');
+      socket.off('reconnect');
       socket.off('login_success');
       socket.off('online_users');
       socket.off('auto_logout_timeout');
@@ -453,6 +510,8 @@ export const SocketProvider = ({ children }) => {
   return (
     <SocketContext.Provider value={{
       socket,
+      isOffline,
+      isReconnecting,
       user,
       onlineUsers,
       messages,
@@ -471,6 +530,11 @@ export const SocketProvider = ({ children }) => {
       inactivityWarningSeconds,
       keepSessionActive
     }}>
+      {(isOffline || isReconnecting) && (
+        <div className="fixed top-0 left-0 right-0 z-[100] bg-amber-600/90 backdrop-blur-md text-white text-xs font-semibold px-4 py-2 text-center flex items-center justify-center gap-2 shadow-lg animate-pulse">
+          <span>⚡ {isOffline ? 'Offline Mode — Static UI loaded from local cache' : 'Slow Network — Reconnecting to ChatInd gateway...'}</span>
+        </div>
+      )}
       {children}
     </SocketContext.Provider>
   );
