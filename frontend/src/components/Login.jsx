@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useSocket } from '../context/SocketContext';
-import { MessageSquare, User, MapPin, Calendar } from 'lucide-react';
+import { MessageSquare, User, MapPin, Calendar, ShieldCheck, Lock, FileText } from 'lucide-react';
 import { COUNTRIES } from '../utils/countries';
+import PolicyModal from './PolicyModal';
 
 export default function Login() {
   const { login, inactiveLoggedOut, loginError } = useSocket();
@@ -14,6 +15,7 @@ export default function Login() {
   const [state, setState] = useState('');
   const [bio, setBio] = useState('');
   const [error, setError] = useState('');
+  const [activePolicy, setActivePolicy] = useState(null);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -66,6 +68,11 @@ export default function Login() {
 
   return (
     <div className="relative min-h-dvh w-full flex items-center justify-center bg-radial from-slate-900 via-slate-950 to-black px-3 sm:px-6 py-4 sm:py-8 overflow-x-hidden overflow-y-auto box-border">
+      {/* Policy Modal Overlay */}
+      {activePolicy && (
+        <PolicyModal type={activePolicy} onClose={() => setActivePolicy(null)} />
+      )}
+
       {/* Background neon glows contained cleanly to prevent side overflow */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
         <div className="absolute top-1/4 left-1/4 w-72 sm:w-96 h-72 sm:h-96 bg-purple-600/10 rounded-full blur-3xl animate-pulse"></div>
@@ -77,7 +84,7 @@ export default function Login() {
         {/* RIGHT COLUMN (Order 1 on mobile, Order 2 on Desktop): The Login Form */}
         <div className="order-1 lg:order-2 lg:col-span-7 bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-2xl p-4 sm:p-7 lg:p-8 shadow-2xl transition-all duration-300">
           
-          {/* LOGO */}
+          {/* LOGO & H1 */}
           <div className="flex flex-col items-center mb-4 sm:mb-8">
             <div className="w-12 h-12 sm:w-16 sm:h-16 bg-gradient-to-tr from-purple-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-500/20 mb-2 sm:mb-3 hover:scale-105 transition-transform duration-300">
               <MessageSquare className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
@@ -85,7 +92,9 @@ export default function Login() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-indigo-400 bg-clip-text text-transparent">
               ChatInd
             </h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-0.5 font-medium">Global Anonymous Stranger Chat</p>
+            <p className="text-xs sm:text-sm text-slate-400 mt-0.5 font-medium text-center">
+              Free Anonymous Stranger Chat & Omegle Alternative
+            </p>
           </div>
 
           {inactiveLoggedOut && (
@@ -285,9 +294,23 @@ export default function Login() {
 
           {/* SEO Info Footer */}
           <div className="mt-4 sm:mt-6 text-center text-[10px] text-slate-500 leading-relaxed border-t border-slate-800/80 pt-3 font-normal">
-            Looking for free chat alternatives like <strong>Omegle</strong>, <strong>Chatib</strong>, <strong>OmeTV</strong>, <strong>CooMeet</strong>, or <strong>Chathub</strong>? 
-            <strong> ChatInd</strong> connects you instantly with verified online strangers matching your country and state location profiles. 
-            Enjoy a 100% <strong>ads-free</strong>, <strong>smooth</strong>, and <strong>simple anonymous chat</strong> with zero logging and complete privacy protection.
+            Looking for free <strong>stranger chat</strong> online alternatives like <strong>Omegle</strong>, <strong>Chatib</strong>, <strong>OmeTV</strong>, <strong>CooMeet</strong>, or <strong>Chathub</strong>? 
+            <strong> ChatInd</strong> allows you to <strong>talk to strangers</strong> anonymously matching your country and state location profiles with 100% <strong>ads-free</strong>, zero logging, and complete privacy protection.
+          </div>
+
+          {/* Legal & Policy Links for Google Trust Signals */}
+          <div className="mt-3 flex items-center justify-center gap-2.5 text-[10px] text-purple-400/90 font-semibold">
+            <button type="button" onClick={() => setActivePolicy('privacy')} className="hover:underline cursor-pointer">
+              Privacy Policy
+            </button>
+            <span>•</span>
+            <button type="button" onClick={() => setActivePolicy('terms')} className="hover:underline cursor-pointer">
+              Terms of Service
+            </button>
+            <span>•</span>
+            <button type="button" onClick={() => setActivePolicy('safety')} className="hover:underline cursor-pointer">
+              Safety Guidelines
+            </button>
           </div>
         </div>
 
@@ -295,4 +318,5 @@ export default function Login() {
     </div>
   );
 }
+
 
