@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chatind-pwa-v1';
+const CACHE_NAME = 'chatind-pwa-v2';
 
 // Essential App Shell resources to precache
 const PRECACHE_ASSETS = [
